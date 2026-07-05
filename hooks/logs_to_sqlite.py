@@ -36,13 +36,23 @@ import os
 import re
 import sqlite3
 import sys
+import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib"))
 
 LINE_THRESHOLD = 1000
 LOG_EXT = {".log"}
-LOG_NAME_HINTS = ("app.log", "access.log", "error.log", "debug.log", "server.log")
+# Substrings, not suffixes: catches rotated/suffixed variants (app.log.1,
+# access.log.gz, app.log.2026-07-04) and no-dot Apache-style names
+# (error_log, access_log) that the plain ".log" extension check above misses.
+# A pure endswith() check here would be redundant with LOG_EXT, since every
+# hint here already ends in ".log" -- `in` is what actually broadens coverage.
+LOG_NAME_HINTS = (
+    "app.log", "access.log", "error.log", "debug.log", "server.log",
+    "access_log", "error_log",
+)
 CACHE_DIR = os.path.expanduser("~/.claude/.logs-to-sqlite-cache")
+CACHE_STALE_SECS = 7 * 86400  # prune cached dbs untouched for a week
 
 # timestamp (ISO-ish or common syslog-ish) + optional level word + rest of line
 LINE_RE = re.compile(
@@ -57,7 +67,7 @@ def _looks_like_log(file_path):
     _, ext = os.path.splitext(base)
     if ext in LOG_EXT:
         return True
-    return any(base.endswith(hint) for hint in LOG_NAME_HINTS)
+    return any(hint in base for hint in LOG_NAME_HINTS)
 
 
 def _count_lines(path, cap):
@@ -82,11 +92,33 @@ def _cache_key(path):
         return None
 
 
+def _ensure_cache_dir():
+    """Create the cache dir with owner-only permissions (log content can carry
+    secrets/PII) and prune dbs untouched for a week, so this doesn't grow
+    unbounded. Mirrors the stale-pruning pattern used elsewhere in this repo's
+    sibling hooks (e.g. the skill-signal-drain cursor dir)."""
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    try:
+        os.chmod(CACHE_DIR, 0o700)
+    except Exception:
+        pass
+    try:
+        now = time.time()
+        for fn in os.listdir(CACHE_DIR):
+            fp = os.path.join(CACHE_DIR, fn)
+            try:
+                if now - os.path.getmtime(fp) > CACHE_STALE_SECS:
+                    os.remove(fp)
+            except Exception:
+                pass
+    except Exception:
+        pass
+
+
 def _build_db(path, db_path):
     """Parse the file into log_lines(line_no, ts, level, message, raw).
     Every line lands in `raw` regardless of whether the pattern matched, so
     nothing is silently dropped even on an unrecognized log format."""
-    os.makedirs(os.path.dirname(db_path), exist_ok=True)
     tmp_path = db_path + ".tmp"
     if os.path.exists(tmp_path):
         os.remove(tmp_path)
@@ -149,6 +181,7 @@ def main():
         key = _cache_key(file_path)
         if not key:
             sys.exit(0)
+        _ensure_cache_dir()
         db_path = os.path.join(CACHE_DIR, f"{key}.db")
         if not os.path.exists(db_path):
             _build_db(file_path, db_path)

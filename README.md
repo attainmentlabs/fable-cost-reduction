@@ -56,12 +56,16 @@ Then register the hook in `~/.claude/settings.json` (merge into any existing
 {
   "matcher": "Read",
   "hooks": [
+    { "type": "command", "command": "python3 $HOME/.claude/hooks/logs_to_sqlite.py" },
     { "type": "command", "command": "python3 $HOME/.claude/hooks/block-huge-reads.py" }
   ]
 }
 ```
 
-See [`docs/settings-json-snippet.md`](docs/settings-json-snippet.md) for details.
+Order matters: `logs_to_sqlite.py` runs first so it gets first crack at
+log-shaped files; everything else falls through to `block-huge-reads.py`
+untouched. See [`docs/settings-json-snippet.md`](docs/settings-json-snippet.md)
+for details.
 
 ## Why gate on model + surface at all
 
@@ -73,8 +77,10 @@ open on any uncertainty) is the reusable piece -- the specific hook
 
 ## Status
 
-Built and unit-tested against all gate combinations (gate off, small file,
-warn tier, deny tier, explicit offset/limit bypass). No external dependencies
+Both hooks are built and unit-tested: `block-huge-reads.py` against all gate
+combinations (gate off, small file, warn tier, deny tier, explicit
+offset/limit bypass); `logs_to_sqlite.py` against small-log passthrough,
+non-log passthrough, cache reuse, and gate-off. No external dependencies
 beyond Python 3's standard library.
 
 ## License
