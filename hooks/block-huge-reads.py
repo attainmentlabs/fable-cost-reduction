@@ -24,7 +24,14 @@ content is still missed -- just with an explicit prompt to search rather than a
 silent gap. Documented in fable-cost-reduction-mdc skill.
 
 Fully fail-open: any error, missing file, or gate-uncertainty -> allow the read
-unmodified. Never blocks outside the gated terminal+model combination."""
+unmodified. Never blocks outside the gated terminal+model combination.
+
+Runs second in the Read hook list, after logs_to_sqlite.py: a large log file
+gets its own db-conversion deny message from that hook first, so this one
+backs off (via _already_converted_to_sqlite below) rather than piling a
+second, conflicting deny reason ("go query SQLite" vs "go Grep this") onto
+the same file."""
+import hashlib
 import json
 import os
 import sys
@@ -33,6 +40,22 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib
 
 WARN_LINES = 500
 DENY_LINES = 2000
+LOGS_TO_SQLITE_CACHE_DIR = os.path.expanduser("~/.claude/.logs-to-sqlite-cache")
+
+
+def _already_converted_to_sqlite(file_path):
+    """True if logs_to_sqlite.py already built (or would find cached) a db for
+    this exact file+size+mtime. Mirrors that hook's own cache-key formula so
+    this stays a read-only check with no import coupling between the two
+    hooks. Fail-open to False (i.e. still apply this hook's own logic) on any
+    error -- worst case is a redundant warn/deny, never a missed one."""
+    try:
+        st = os.stat(file_path)
+        raw = f"{os.path.abspath(file_path)}:{st.st_size}:{st.st_mtime_ns}"
+        key = hashlib.sha1(raw.encode("utf-8")).hexdigest()
+        return os.path.exists(os.path.join(LOGS_TO_SQLITE_CACHE_DIR, f"{key}.db"))
+    except Exception:
+        return False
 
 
 def _count_lines(path, cap):
@@ -72,6 +95,8 @@ def main():
         # targeted, not blindly reading top-to-bottom. Don't interfere.
         if tool_input.get("offset") or tool_input.get("limit"):
             sys.exit(0)
+        if _already_converted_to_sqlite(file_path):
+            sys.exit(0)  # logs_to_sqlite.py already denied+redirected this one
 
         line_count = _count_lines(file_path, DENY_LINES)
         if line_count < 0:
