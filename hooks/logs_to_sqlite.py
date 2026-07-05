@@ -118,8 +118,16 @@ def _ensure_cache_dir():
 def _build_db(path, db_path):
     """Parse the file into log_lines(line_no, ts, level, message, raw).
     Every line lands in `raw` regardless of whether the pattern matched, so
-    nothing is silently dropped even on an unrecognized log format."""
-    tmp_path = db_path + ".tmp"
+    nothing is silently dropped even on an unrecognized log format.
+
+    tmp_path is unique per process (pid-suffixed): two concurrent hook
+    invocations building the same db (e.g. two Fable-terminal sessions
+    reading the same log file at once) must never share one temp file --
+    that would interleave writes into a corrupted db, exactly the kind of
+    silent-wrong-answer failure mode this hook exists to avoid. Last
+    successful os.replace() wins; that's fine, both builds parse the same
+    source file to the same result."""
+    tmp_path = f"{db_path}.{os.getpid()}.tmp"
     if os.path.exists(tmp_path):
         os.remove(tmp_path)
     conn = sqlite3.connect(tmp_path)
