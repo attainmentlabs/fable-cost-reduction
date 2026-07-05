@@ -1,19 +1,20 @@
 ---
 name: fable-cost-reduction-mdc
-description: Use when reducing Claude Code token or quota cost, especially on Claude Fable 5 (Marcus's default model). Covers the VERIFIED levers (RTK tool-output minifier, prompt-cache discipline, subagent delegation, low effort) and debunks the NON-levers (1M context has no price premium; MCP schemas are already deferred). Trigger on: save Fable cost, reduce token usage, Claude Code quota, cut usage limits, make Claude Code cheaper, why Fable burns my plan.
+description: Use when reducing Claude Code token or quota cost, especially on a high-usage default model like Claude Fable 5. Covers the VERIFIED levers (RTK tool-output minifier, prompt-cache discipline, subagent delegation, low effort) and debunks the NON-levers (1M context has no price premium; MCP schemas are already deferred). Trigger on: save Fable cost, reduce token usage, Claude Code quota, cut usage limits, make Claude Code cheaper, why my plan burns fast.
 ---
 
 # Fable / Claude Code Cost Reduction
 
 Verified 2026-07-04 against Anthropic's own docs (see Sources). Scope: reduce token
-and Max-plan quota burn, with a focus on Claude Fable 5, which is Marcus's default
-session model (`claude-fable-5[1m]`).
+and Max-plan quota burn, with a focus on Claude Fable 5 as a worked example of a
+high-usage default session model (`claude-fable-5[1m]`). The reasoning applies to
+any default model choice on a fixed weekly quota plan.
 
-## Marcus's current config (baseline)
+## Example baseline this was written against
 - Default model: `claude-fable-5[1m]` (Fable 5, 1M context) on every session.
 - `effortLevel: low` already set globally. The "cap thinking to low" lever is DONE.
 - `autoCompactThreshold: 0.85`.
-- 61 plugins enabled / 10 disabled; 6 user-scope MCP servers.
+- Dozens of plugins enabled, several user-scope MCP servers.
 
 ## NON-levers (do NOT waste time on these; they were already solved by Anthropic)
 1. **1M context is NOT more expensive.** You are billed for tokens actually SENT, not
@@ -22,14 +23,16 @@ session model (`claude-fable-5[1m]`).
    saves $0 on its own.
 2. **Plugin/MCP tool schemas no longer load every turn.** Anthropic now DEFERS tool
    definitions: only tool NAMES enter context until a tool is actually invoked (~85%
-   overhead cut). Pruning the 61 plugins saves far less than it once would. Still worth
-   disabling truly-unused ones via `/mcp`, but it is a minor lever now.
+   overhead cut). Pruning a large plugin list saves far less than it once would. Still
+   worth disabling truly-unused ones via `/mcp`, but it is a minor lever now.
 
 ## Real levers, ranked
-1. **Subagent delegation (biggest structural lever, already built).** Subagents bill as
-   THEIR OWN model. Any heavy read / search / multi-step task pushed from a Fable session
-   to a Sonnet subagent costs Sonnet quota, not Fable. See the Model Delegation Ladder in
-   `~/.claude/CLAUDE.md`. The win is in actually USING it, aggressively, during Fable work.
+1. **Subagent delegation (biggest structural lever).** Subagents bill as THEIR OWN
+   model. Any heavy read / search / multi-step task pushed from a premium-model session
+   to a cheaper-tier subagent costs that cheaper tier's quota, not the premium one. If
+   you keep a model delegation ladder documented anywhere in your own config, this is
+   the lever it's protecting -- the win is in actually USING it, aggressively, during
+   premium-model work.
 2. **RTK (Rust Token Killer) — MEDIUM RISK, adopt conservatively only.** Real, open-source
    (`github.com/rtk-ai/rtk`, Apache 2.0, 5.5 months old, 68K stars, 113 contributors, no
    Nick Saraev/Maker School link confirmed). Runs as a **PreToolUse hook** that compresses
@@ -89,26 +92,30 @@ session model (`claude-fable-5[1m]`).
    to build this in natively (issue #22699, "not planned"), so it stays a community/custom hook.
    Residual risk: if the follow-up targeted search misses the right term, content is still
    missed — just with an explicit prompt to search rather than a silent gap.
-8. **Logs → SQLite — BUILDABLE, NOT off-the-shelf (added 2026-07-04).** Real but niche pattern:
-   parse a large log file into a queryable SQLite table, then have Claude query it via a script
-   instead of reading raw lines. One concrete example exists (`direkt/mcp-test`,
-   `create_log_db.py` + `query_logs.py`) but it is hand-tailored to ONE log format (timestamp/
-   thread/level/module fields) — every new log format needs its own parser, there is no generic
-   drop-in converter. Small single-maintainer repo; treat as proof-of-concept, not a dependency.
-   Risk: a bad/incomplete SQL query silently returns zero rows and looks like a clean answer —
-   no "I skimmed the rest just in case" fallback the way a full read has. Best for repeated
-   queries against a STABLE, well-understood log format; risky for first-pass exploration of an
-   unfamiliar log. Not worth building generically — only worth it if a specific recurring log
-   format shows up often enough to justify a one-off parser.
-9. **Semantic compression of context files** (global, NOT Fable-gateable since files load for
+8. **Logs → SQLite — BUILT 2026-07-05, gated model+terminal only.** `hooks/logs_to_sqlite.py`
+   fires on `Read` for files that look like logs (`.log` extension or common names like
+   `app.log`/`error.log`) once they exceed 1000 lines. Parses each line with a generic
+   `timestamp + level + message` pattern, but ALWAYS keeps the full line verbatim in a `raw`
+   column too, so an unrecognized log format still ends up fully queryable (just without
+   structured `ts`/`level` columns) instead of silently dropping content the way a
+   single-format-only parser would. Cached by file path + size + mtime (an unchanged file is
+   never re-parsed). Denies the raw `Read` and points at the SQLite db path with example
+   queries. Residual risk carried into the denial message itself: a bad/overly narrow SQL query
+   can silently return zero rows and look like a clean "no errors" answer — the message tells
+   the agent to `SELECT COUNT(*)` first. Runs ahead of `block-huge-reads.py` in the same `Read`
+   hook list; non-log files fall through to that hook untouched. Narrower in scope than a
+   general drop-in converter (only worth it if you're actually reading large logs regularly),
+   but that's a usage-frequency judgment call for you to make, not a technical blocker.
+9. **Semantic compression of context files** (global, NOT model-gateable since files load for
    all models). Rewrite `CLAUDE.md` / `AGENTS.md` / memory for max info density. Helps the
-   first-turn cache write on every model. Marcus's `AGENTS.md` sits at its 32KB ceiling, so
-   this is worth doing globally, separately from any Fable-only work.
+   first-turn cache write on every model. If your own global context file is near whatever
+   size ceiling you've set for it, this is worth doing globally, separately from any
+   single-model-only work.
 
-## Terminal + Fable gating — mechanics confirmed 2026-07-04 (harder than it first looked)
+## Terminal + model gating — mechanics confirmed 2026-07-04 (harder than it first looked)
 
 **Terminal detection:** `CLAUDE_CODE_ENTRYPOINT` is real (directly observed in a live session:
-this Claude Desktop app session read `claude-desktop`) but is **NOT in Anthropic's official
+a Claude Desktop app session read `claude-desktop`) but is **NOT in Anthropic's official
 env-var docs** — treat it as moderate-confidence, not a guaranteed-stable API across versions.
 The documented, official signal is the OTEL attribute `app.entrypoint` (`cli, sdk-cli, sdk-ts,
 sdk-py, claude-vscode`), which is a better-grounded reference point if OTEL is ever wired up.
@@ -120,8 +127,7 @@ value goes STALE the moment `/model` is used mid-session (confirmed from the off
 reference). There is no `$CLAUDE_MODEL` env var. The only way to stay correct after a
 mid-session model switch is to re-parse the session transcript `.jsonl` (path given to every
 hook call as `transcript_path`) for the most recent model entry, every time the hook fires —
-not a cheap check, real parsing logic needed in each hook invocation. Mirrors what the effort
-statusline already does for the same reason.
+not a cheap check, real parsing logic needed in each hook invocation.
 
 **Output rewriting, exact shapes (confirmed 2026-07-04):**
 - `PreToolUse` rewriting the Bash COMMAND before it runs:
@@ -138,9 +144,10 @@ naturally skips Cowork too, which is fine for this use case but worth knowing.
 File compression (item 9) and cache discipline (item 3) are largely global and cannot be
 gated at all (files load identically regardless of surface or model).
 
-## What is already DONE
-- Low effort default ✅
-- Model delegation ladder (Fable 5 -> Opus 4.8 -> Sonnet 5, auto-escalate on struggle) ✅
+## What pairs well with this
+- A low `effortLevel` default for routine work.
+- A documented model delegation ladder (premium model -> mid-tier -> cheap-tier, with
+  auto-escalation back up when a cheaper tier struggles) so lever #1 above actually gets used.
 
 ## Sources
 - Claude Code costs docs: `code.claude.com/docs/en/costs` (MCP deferral, PreToolUse cost example)
