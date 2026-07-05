@@ -24,6 +24,14 @@ actually want.
   partially read with no signal anything was missed. See
   [`skills/fable-cost-reduction-mdc/SKILL.md`](skills/fable-cost-reduction-mdc/SKILL.md)
   for the exact issue numbers and sourcing.
+- **`hooks/logs_to_sqlite.py`** -- a `PreToolUse` hook on `Read` that converts
+  large log files (`.log` extension or common names like `app.log`) past 1000
+  lines into a cached, queryable SQLite db instead of dumping every line into
+  context. Every line is kept verbatim in a `raw` column even when the
+  generic timestamp/level parser doesn't match, so an unusual log format
+  still ends up fully queryable rather than silently losing content. Runs
+  ahead of `block-huge-reads.py` in the same hook list; non-log files fall
+  through untouched.
 - **`skills/fable-cost-reduction-mdc/SKILL.md`** -- a Claude Code skill file:
   a ranked, sourced list of real cost/quota levers (subagent delegation,
   prompt-cache discipline, the 5-minute cache TTL, this Read guard) versus
@@ -36,6 +44,7 @@ actually want.
 ```bash
 mkdir -p ~/.claude/hooks/lib ~/.claude/skills/fable-cost-reduction-mdc
 cp hooks/block-huge-reads.py ~/.claude/hooks/
+cp hooks/logs_to_sqlite.py ~/.claude/hooks/
 cp hooks/lib/model_terminal_gate.py ~/.claude/hooks/lib/
 cp skills/fable-cost-reduction-mdc/SKILL.md ~/.claude/skills/fable-cost-reduction-mdc/
 ```

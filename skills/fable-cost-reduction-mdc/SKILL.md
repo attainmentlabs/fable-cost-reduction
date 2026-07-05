@@ -92,17 +92,20 @@ any default model choice on a fixed weekly quota plan.
    to build this in natively (issue #22699, "not planned"), so it stays a community/custom hook.
    Residual risk: if the follow-up targeted search misses the right term, content is still
    missed — just with an explicit prompt to search rather than a silent gap.
-8. **Logs → SQLite — BUILDABLE, NOT off-the-shelf (added 2026-07-04).** Real but niche pattern:
-   parse a large log file into a queryable SQLite table, then have Claude query it via a script
-   instead of reading raw lines. One concrete example exists (`direkt/mcp-test`,
-   `create_log_db.py` + `query_logs.py`) but it is hand-tailored to ONE log format (timestamp/
-   thread/level/module fields) — every new log format needs its own parser, there is no generic
-   drop-in converter. Small single-maintainer repo; treat as proof-of-concept, not a dependency.
-   Risk: a bad/incomplete SQL query silently returns zero rows and looks like a clean answer —
-   no "I skimmed the rest just in case" fallback the way a full read has. Best for repeated
-   queries against a STABLE, well-understood log format; risky for first-pass exploration of an
-   unfamiliar log. Not worth building generically — only worth it if a specific recurring log
-   format shows up often enough to justify a one-off parser.
+8. **Logs → SQLite — BUILT 2026-07-05, gated model+terminal only.** `hooks/logs_to_sqlite.py`
+   fires on `Read` for files that look like logs (`.log` extension or common names like
+   `app.log`/`error.log`) once they exceed 1000 lines. Parses each line with a generic
+   `timestamp + level + message` pattern, but ALWAYS keeps the full line verbatim in a `raw`
+   column too, so an unrecognized log format still ends up fully queryable (just without
+   structured `ts`/`level` columns) instead of silently dropping content the way a
+   single-format-only parser would. Cached by file path + size + mtime (an unchanged file is
+   never re-parsed). Denies the raw `Read` and points at the SQLite db path with example
+   queries. Residual risk carried into the denial message itself: a bad/overly narrow SQL query
+   can silently return zero rows and look like a clean "no errors" answer — the message tells
+   the agent to `SELECT COUNT(*)` first. Runs ahead of `block-huge-reads.py` in the same `Read`
+   hook list; non-log files fall through to that hook untouched. Narrower in scope than a
+   general drop-in converter (only worth it if you're actually reading large logs regularly),
+   but that's a usage-frequency judgment call for you to make, not a technical blocker.
 9. **Semantic compression of context files** (global, NOT model-gateable since files load for
    all models). Rewrite `CLAUDE.md` / `AGENTS.md` / memory for max info density. Helps the
    first-turn cache write on every model. If your own global context file is near whatever

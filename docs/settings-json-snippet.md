@@ -11,11 +11,19 @@ already present):
   "hooks": [
     {
       "type": "command",
+      "command": "python3 $HOME/.claude/hooks/logs_to_sqlite.py"
+    },
+    {
+      "type": "command",
       "command": "python3 $HOME/.claude/hooks/block-huge-reads.py"
     }
   ]
 }
 ```
+
+Order matters: `logs_to_sqlite.py` runs first so it gets first crack at
+log-shaped files; everything else falls through to `block-huge-reads.py`
+untouched.
 
 ## Deploy / sync
 
