@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""PreToolUse hook (Read): block/warn on huge full-file reads, terminal+Fable only.
+"""PreToolUse hook (Read): block/warn on huge full-file reads, gated model+terminal only.
 
-Built 2026-07-04 as part of the Fable-cost-reduction plan. Fires ONLY when both
-gates hold (terminal CLI + Fable 5 model, via fable_terminal_gate.py); every other
+Fires ONLY when both gates hold (terminal CLI + the gated model, via
+model_terminal_gate.py, defaulting to Claude "Fable 5"); every other
 surface/model reads files exactly as before, untouched.
 
 Why this exists: Claude Code's Read tool has a documented ~2,000-line cap that does
@@ -24,7 +24,7 @@ content is still missed -- just with an explicit prompt to search rather than a
 silent gap. Documented in fable-cost-reduction-mdc skill.
 
 Fully fail-open: any error, missing file, or gate-uncertainty -> allow the read
-unmodified. Never blocks outside the terminal+Fable gate."""
+unmodified. Never blocks outside the gated terminal+model combination."""
 import json
 import os
 import sys
@@ -57,8 +57,8 @@ def main():
         sys.exit(0)
 
     try:
-        import fable_terminal_gate as gate
-        if not gate.should_apply_fable_terminal_behavior(data):
+        import model_terminal_gate as gate
+        if not gate.should_apply_gated_behavior(data):
             sys.exit(0)
     except Exception:
         sys.exit(0)  # fail-open: any gate error -> do nothing
@@ -83,7 +83,7 @@ def main():
                     "hookEventName": "PreToolUse",
                     "permissionDecision": "deny",
                     "permissionDecisionReason": (
-                        f"[fable-terminal] {file_path} is over {DENY_LINES} lines. "
+                        f"[model-terminal-gate] {file_path} is over {DENY_LINES} lines. "
                         "A full read here has a confirmed Claude Code failure mode: "
                         "large reads can silently truncate with no signal anything "
                         "was missed. Use Grep to find the relevant section, then Read "
@@ -98,7 +98,7 @@ def main():
                 "hookSpecificOutput": {
                     "hookEventName": "PreToolUse",
                     "additionalContext": (
-                        f"[fable-terminal] {file_path} is {line_count}+ lines. "
+                        f"[model-terminal-gate] {file_path} is {line_count}+ lines. "
                         "Consider Grep for the relevant section instead of a full "
                         "read if you don't need the whole file."
                     ),

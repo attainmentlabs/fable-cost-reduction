@@ -1,8 +1,8 @@
 # settings.json wiring
 
-`~/.claude/settings.json` is personal machine config and is not tracked in this
+`~/.claude/settings.json` is per-machine config and is not tracked in this
 repo. The only change this project requires there is one `PreToolUse` entry on
-the `Read` matcher, appended to the existing hooks list (idempotent -- skip if
+the `Read` matcher, merged into the existing hooks array (idempotent -- skip if
 already present):
 
 ```json
@@ -11,7 +11,7 @@ already present):
   "hooks": [
     {
       "type": "command",
-      "command": "python3 /Users/marcuscyrus/.claude/hooks/block-huge-reads.py"
+      "command": "python3 $HOME/.claude/hooks/block-huge-reads.py"
     }
   ]
 }
@@ -24,16 +24,16 @@ live locations after any edit:
 
 ```bash
 cp hooks/block-huge-reads.py ~/.claude/hooks/block-huge-reads.py
-cp hooks/lib/fable_terminal_gate.py ~/.claude/hooks/lib/fable_terminal_gate.py
+cp hooks/lib/model_terminal_gate.py ~/.claude/hooks/lib/model_terminal_gate.py
 cp skills/fable-cost-reduction-mdc/SKILL.md ~/.claude/skills/fable-cost-reduction-mdc/SKILL.md
 ```
 
-Back up the live file first if it has since diverged.
+Back up the live file first if it has since diverged from this repo.
 
-## Relationship to `hermes-style-learning-brain`
+## If you have other hooks on the same events
 
-`~/.claude/hooks/brief-reminder.py` also carries a small Fable-in-terminal
-condensed-reminder branch (gated through `fable_terminal_gate`), but that file's
-canonical home is the `attainmentlabs/hermes-style-learning-brain` repo, not
-this one. Don't duplicate it here -- any future edit to that branch goes
-through a PR on that repo.
+If you already have your own `PreToolUse`/`UserPromptSubmit` hooks (e.g. a
+reminder-injection hook), gate any behavior you only want on your target model
+through `model_terminal_gate.should_apply_gated_behavior(data)` rather than
+duplicating its detection logic -- import it from `hooks/lib/` the same way
+`block-huge-reads.py` does.

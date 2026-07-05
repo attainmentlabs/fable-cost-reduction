@@ -1,31 +1,29 @@
 # fable-cost-reduction
 
-Cross-tool brief lives at `~/AGENTS.md` (top of the parent chain) -- read that
-first. This file adds only what's specific to this project.
+Context file for AI coding agents (Claude Code, Codex, Cursor, etc.) working
+in this repo. Humans: see [README.md](README.md).
 
 ## What this is
 
-A small set of Claude Code hooks + one skill that trim Claude Max-plan quota
-consumption, scoped narrowly to **terminal CLI sessions running the Fable 5
-model** -- every other surface/model is untouched by design.
+A small set of Claude Code hooks, plus one skill file, that:
 
-- `hooks/lib/fable_terminal_gate.py` -- shared detection: is this a terminal
-  entrypoint (`CLAUDE_CODE_ENTRYPOINT`), and is the current model Fable 5
-  (parsed from the live transcript `.jsonl`, since no hook payload carries the
-  active model directly)?
-- `hooks/block-huge-reads.py` -- `PreToolUse` guard on `Read`: warns above 500
-  lines, denies above 2000, gated fully off unless `fable_terminal_gate`
-  returns true. Deliberate reads (explicit `offset`/`limit`) always pass.
-- `skills/fable-cost-reduction-mdc/SKILL.md` -- the full accounting of what's a
-  real lever vs a debunked myth (1M context has no price premium; MCP schemas
-  are deferred by default), and why RTK and a logs-to-SQLite layer were
-  deliberately **not** built (see SKILL.md for the bug list and reasoning).
+1. Guard against a real Claude Code `Read`-tool failure mode (silent partial
+   reads on large files with no signal anything was missed).
+2. Document, with sources, which Claude Code cost/quota-reduction techniques
+   are real versus mythical.
 
-See `docs/settings-json-snippet.md` for the one `settings.json` hook
-registration this depends on, and the deploy/sync steps.
+Everything is scoped through `hooks/lib/model_terminal_gate.py` so it only
+fires for a terminal CLI session on one specific model (configurable via the
+`MODEL_GATE_PREFIX` env var, defaults to Claude "Fable 5") -- every other
+surface/model is left untouched by design.
 
-## Status
+## Conventions
 
-Built, unit-tested (all gate on/off/warn/deny/bypass combinations), and live
-on `~/.claude/hooks/` + `~/.claude/skills/` as of 2026-07-04. This repo is the
-new source-of-truth copy; sync changes both ways per the docs file.
+- Pure Python 3 standard library, no dependencies.
+- Every hook fails open: any error, missing file, or gate-uncertainty means
+  "do nothing," never "block."
+- Changes here don't take effect on a live Claude Code install until synced --
+  see [`docs/settings-json-snippet.md`](docs/settings-json-snippet.md).
+- Normal PR workflow: branch, PR, review, merge. No direct pushes to `main`
+  once a change touches existing content (this repo's own initial scaffold
+  commit is the one exception, since there was nothing prior to protect).
