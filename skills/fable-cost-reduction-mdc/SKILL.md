@@ -124,6 +124,14 @@ any default model choice on a fixed weekly quota plan.
     spends tokens at each checkpoint, not on every step. Only worth the extra round-trips on
     tasks long/ambiguous enough that mid-task redirection actually changes the outcome, not on
     a well-scoped single-shot subagent task.
+11. **Reverse direction: Sonnet session, Fable advisor (added 2026-07-07).** Works the other
+    way too, and is actually the closer match to Anthropic's real advisor-tool pattern (a
+    cheap model drives, a smarter model is consulted rarely). Running a Sonnet 5 session as
+    the default driver, dispatch a single Fable 5 subagent via the Agent tool at one key
+    decision point (start of an ambiguous task, a fork in the road, before an architecturally
+    significant choice), then keep executing yourself with that guidance. Bills as one Fable
+    subagent call, not a whole Fable session. Not automatic: ask for it explicitly, or expect
+    it flagged when a task looks significant enough to warrant it.
 
 ## Terminal + model gating — mechanics confirmed 2026-07-04 (harder than it first looked)
 
