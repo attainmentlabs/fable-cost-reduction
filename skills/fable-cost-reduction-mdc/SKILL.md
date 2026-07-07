@@ -115,15 +115,15 @@ any default model choice on a fixed weekly quota plan.
     feature ("advisor tool," `advisor-tool-2026-03-01` header) pairing a cheap executor model
     with a smarter advisor consulted mid-task; their own SWE-bench Pro numbers: ~92% of
     solo-premium-model quality at ~63% of the price. It is API-only (direct Messages API
-    calls) — Claude Code's session/subagent system has no equivalent, so it can't be wired
+    calls): Claude Code's session/subagent system has no equivalent, so it can't be wired
     into the app itself. Approximate the same effect with dispatch discipline, no new
     hooks/infra: instead of one large single-shot Sonnet 5 subagent, break a long/ambiguous
-    task into staged Agent-tool dispatches — dispatch Sonnet 5 for one bounded chunk, review
+    task into staged Agent-tool dispatches. Dispatch Sonnet 5 for one bounded chunk, review
     the checkpoint yourself (the Fable session), send a short course-correction as the next
     chunk's prompt, repeat. Bulk of tokens still land at Sonnet's rate; Fable's judgment only
     spends tokens at each checkpoint, not on every step. Only worth the extra round-trips on
-    tasks long/ambiguous enough that mid-task redirection actually changes the outcome — a
-    well-scoped single-shot subagent task doesn't need it.
+    tasks long/ambiguous enough that mid-task redirection actually changes the outcome, not on
+    a well-scoped single-shot subagent task.
 
 ## Terminal + model gating — mechanics confirmed 2026-07-04 (harder than it first looked)
 
