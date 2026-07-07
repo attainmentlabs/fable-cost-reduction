@@ -111,6 +111,19 @@ any default model choice on a fixed weekly quota plan.
    first-turn cache write on every model. If your own global context file is near whatever
    size ceiling you've set for it, this is worth doing globally, separately from any
    single-model-only work.
+10. **Advisor-pattern approximation (added 2026-07-07).** Anthropic ships a real beta API
+    feature ("advisor tool," `advisor-tool-2026-03-01` header) pairing a cheap executor model
+    with a smarter advisor consulted mid-task; their own SWE-bench Pro numbers: ~92% of
+    solo-premium-model quality at ~63% of the price. It is API-only (direct Messages API
+    calls): Claude Code's session/subagent system has no equivalent, so it can't be wired
+    into the app itself. Approximate the same effect with dispatch discipline, no new
+    hooks/infra: instead of one large single-shot Sonnet 5 subagent, break a long/ambiguous
+    task into staged Agent-tool dispatches. Dispatch Sonnet 5 for one bounded chunk, review
+    the checkpoint yourself (the Fable session), send a short course-correction as the next
+    chunk's prompt, repeat. Bulk of tokens still land at Sonnet's rate; Fable's judgment only
+    spends tokens at each checkpoint, not on every step. Only worth the extra round-trips on
+    tasks long/ambiguous enough that mid-task redirection actually changes the outcome, not on
+    a well-scoped single-shot subagent task.
 
 ## Terminal + model gating — mechanics confirmed 2026-07-04 (harder than it first looked)
 
